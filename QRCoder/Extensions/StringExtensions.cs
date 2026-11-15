@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace QRCoder;
 
@@ -41,6 +42,7 @@ internal static class StringExtensions
         => value.Length > 0 && value[0] == c;
 #endif
 
+#if !HAS_SPAN
     /// <summary>
     /// Converts a hex color string to a byte array.
     /// </summary>
@@ -48,24 +50,52 @@ internal static class StringExtensions
     /// <returns>Returns the color as a byte array.</returns>
     internal static byte[] HexColorToByteArray(this string colorString)
     {
-        var offset = 0;
+        int offset = 0;
         if (colorString.StartsWith('#'))
             offset = 1;
         byte[] byteColor = new byte[(colorString.Length - offset) / 2];
         for (int i = 0; i < byteColor.Length; i++)
-#if HAS_SPAN
-            byteColor[i] = byte.Parse(colorString.AsSpan(i * 2 + offset, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-#else
             byteColor[i] = byte.Parse(colorString.Substring(i * 2 + offset, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-#endif
         return byteColor;
     }
+#else
+    /// <summary>
+    /// Converts a hex color string into a caller-provided buffer without allocating.
+    /// </summary>
+    /// <param name="colorString">Color in HEX format like #ffffff.</param>
+    /// <param name="color">The buffer receiving the color bytes.</param>
+    /// <param name="allowExtraBytes">Whether to parse and discard color bytes beyond the buffer length.</param>
+    internal static void HexColorToBytes(this string colorString, Span<byte> color, bool allowExtraBytes = false)
+    {
+        int offset = colorString.StartsWith('#') ? 1 : 0;
+        int byteCount = (colorString.Length - offset) / 2;
+        if (byteCount < color.Length || (!allowExtraBytes && byteCount != color.Length))
+            throw new ArgumentException("Color length must match the destination buffer length", nameof(color));
+
+        for (int i = 0; i < color.Length; i++)
+            color[i] = byte.Parse(colorString.AsSpan(i * 2 + offset, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+        for (int i = color.Length; i < byteCount; i++)
+            _ = byte.Parse(colorString.AsSpan(i * 2 + offset, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+    }
+#endif
 
 #if NETSTANDARD1_3
     /// <inheritdoc cref="char.ToString()"/>
     internal static string ToString(this char c, CultureInfo _)
         => c.ToString();
 #endif
+
+    /// <summary>
+    /// Appends an interpolated string using invariant culture formatting.
+    /// The handler writes directly to <paramref name="sb"/> during interpolation, without an intermediate string on .NET 6+.
+    /// </summary>
+    internal static void AppendInvariant(
+        this StringBuilder sb,
+        [InterpolatedStringHandlerArgument(nameof(sb))] ref InvariantInterpolatedStringHandler handler)
+    {
+        // The handler has already appended the interpolated string to sb.
+    }
 
     /// <summary>
     /// Appends an integer value to the StringBuilder using invariant culture formatting.
@@ -75,7 +105,7 @@ internal static class StringExtensions
     internal static void AppendInvariant(this StringBuilder sb, int num)
     {
 #if NET6_0_OR_GREATER
-        sb.Append(CultureInfo.InvariantCulture, $"{num}");
+        sb.AppendInvariant($"{num}");
 #else
 #if HAS_SPAN
         Span<char> buffer = stackalloc char[16];
@@ -97,7 +127,7 @@ internal static class StringExtensions
     internal static void AppendInvariant(this StringBuilder sb, float num)
     {
 #if NET6_0_OR_GREATER
-        sb.Append(CultureInfo.InvariantCulture, $"{num:G7}");
+        sb.AppendInvariant($"{num:G7}");
 #else
 #if HAS_SPAN
         Span<char> buffer = stackalloc char[16];
