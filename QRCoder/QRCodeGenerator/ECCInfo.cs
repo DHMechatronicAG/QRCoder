@@ -9,6 +9,8 @@ public partial class QRCodeGenerator
     /// </summary>
     private readonly struct ECCInfo
     {
+        private const int MAX_PARITY_CODEWORDS = 30;
+
         /// <summary>
         /// Initializes a new instance of the ECCInfo struct with specified properties.
         /// </summary>
@@ -23,10 +25,9 @@ public partial class QRCodeGenerator
         public ECCInfo(int version, ECCLevel errorCorrectionLevel, int totalDataCodewords, int eccPerBlock, int blocksInGroup1,
             int codewordsInGroup1, int blocksInGroup2, int codewordsInGroup2)
         {
-            Debug.Assert(eccPerBlock is > 0 and < 32);
+            Debug.Assert(eccPerBlock is > 0 and <= MAX_PARITY_CODEWORDS);
             Version = version;
             ErrorCorrectionLevel = errorCorrectionLevel;
-            TotalDataCodewords = totalDataCodewords;
             TotalDataBits = totalDataCodewords * 8;
             ECCPerBlock = eccPerBlock;
             BlocksInGroup1 = blocksInGroup1;
@@ -45,10 +46,9 @@ public partial class QRCodeGenerator
         /// <param name="eccPerBlock">The number of error correction codewords per block.</param>
         public ECCInfo(int version, ECCLevel errorCorrectionLevel, int totalDataCodewords, int totalDataBits, int eccPerBlock)
         {
-            Debug.Assert(eccPerBlock is > 0 and < 32);
+            Debug.Assert(eccPerBlock is > 0 and <= MAX_PARITY_CODEWORDS);
             Version = version;
             ErrorCorrectionLevel = errorCorrectionLevel;
-            TotalDataCodewords = totalDataCodewords;
             TotalDataBits = totalDataBits;
             ECCPerBlock = eccPerBlock;
             BlocksInGroup1 = 1;
@@ -68,12 +68,7 @@ public partial class QRCodeGenerator
         public ECCLevel ErrorCorrectionLevel { get; }
 
         /// <summary>
-        /// Gets the total number of data codewords for this version and error correction level.
-        /// </summary>
-        public int TotalDataCodewords { get; }
-
-        /// <summary>
-        /// Gets the total number of data codewords for this version and error correction level.
+        /// Gets the number of bits available for data, including any partial Micro QR codeword.
         /// </summary>
         public int TotalDataBits { get; }
 
@@ -101,5 +96,15 @@ public partial class QRCodeGenerator
         /// Gets the number of codewords in each block of group 2, if any.
         /// </summary>
         public int CodewordsInGroup2 { get; }
+
+        /// <summary>
+        /// Gets the total number of Reed-Solomon blocks.
+        /// </summary>
+        public int BlockCount => BlocksInGroup1 + BlocksInGroup2;
+
+        /// <summary>
+        /// Gets the final symbol data length, including parity and remainder bits.
+        /// </summary>
+        public int InterleavedBitCount => TotalDataBits + BlockCount * ECCPerBlock * 8 + CapacityTables.GetRemainderBits(Version);
     }
 }
